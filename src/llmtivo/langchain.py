@@ -32,7 +32,7 @@ rebuilt on the way out.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from llmtivo.intercept import patched, patched_all
@@ -285,7 +285,9 @@ MESSAGE_CODEC = Codec(_encode, _decode)
 
 
 @contextlib.contextmanager
-def patched_langchain(recorder: Recorder) -> Iterator[Recorder]:
+def patched_langchain(
+    recorder: Recorder, *, local_tools: Iterable[str] = ()
+) -> Iterator[Recorder]:
     """Route every LangChain chat-model call through `recorder`, on ONE tape.
 
     Patches `BaseChatModel` itself, so a model constructed INSIDE the code under test is covered
@@ -320,6 +322,12 @@ def patched_langchain(recorder: Recorder) -> Iterator[Recorder]:
         targets += [
             (BaseTool, name, tool_request) for name in _TOOL_METHODS if hasattr(BaseTool, name)
         ]
+
+    # Tools whose EFFECT is the point run on replay instead of being served. A recorded
+    # "Updated file …" is a string, not a file: taping a local write left the sandbox empty, the
+    # pass that asks the disk fired a nudge that exists in no recording, and the tape could never
+    # replay. Network tools stay taped — that is what the tape is for.
+    recorder.local_tools = set(local_tools)
 
     with contextlib.ExitStack() as stack:
         stack.enter_context(_patched_embeddings(recorder, stack))

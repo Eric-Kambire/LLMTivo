@@ -93,9 +93,25 @@ class Recorder:
         self._lock = threading.Lock()
         #: Ordinals already served this run — a recording answers exactly one call.
         self._served: set[int] = set()
+        #: Tool names whose EFFECT is the point, not their result — they RUN on replay.
+        #:
+        #: A tool's recorded result is not its effect. MEASURED in a downstream whole-build tape:
+        #: `write_file` replayed "Updated file …" and no file appeared, so the pass that asks the
+        #: DISK saw an empty sandbox, appended a nudge present in no recording, and every later
+        #: prompt drifted — a tape that could never replay, and a build that handed its compiler
+        #: nothing. langchain.py states the reason to tape a tool: "a tool that hits an API is
+        #: billed and non-deterministic". A local file tool is neither, so it should just run.
+        #:
+        #: Empty by default: taping everything remains the behaviour until a caller says otherwise.
+        self.local_tools: set[str] = set()
         if self.mode is Mode.RECORD:
             # a re-record starts from nothing: half-overwritten tape is worse than no tape
             self.cassette.truncate()
+
+    def _is_local_tool(self, request: dict[str, Any]) -> bool:
+        """Is this a tool the caller declared local? A model call has no `tool` key and never matches."""
+        name = request.get("tool")
+        return bool(name) and name in self.local_tools
 
     def _decide(self, request: dict[str, Any]) -> _Decision:
         """Where this call's answer comes from — the shared decision for both sync and async.
@@ -204,6 +220,10 @@ class Recorder:
             return perform()
         decision = self._decide(request)
         if decision.replay is not _MISS:
+            if self._is_local_tool(request):
+                # RUN it. The ordinal is already consumed so the sequence stays aligned, but the
+                # side effect must actually happen or everything downstream is built on a lie.
+                return perform()
             return codec.decode(decision.replay)
         started = time.perf_counter()
         response = perform()
@@ -233,6 +253,10 @@ class Recorder:
 
         decision = self._decide(request)
         if decision.replay is not _MISS:
+            if self._is_local_tool(request):
+                # RUN it. The ordinal is already consumed so the sequence stays aligned, but the
+                # side effect must actually happen or everything downstream is built on a lie.
+                return perform()
             return codec.decode(decision.replay)
 
         started = time.perf_counter()
