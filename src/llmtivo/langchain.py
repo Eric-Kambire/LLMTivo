@@ -285,9 +285,7 @@ MESSAGE_CODEC = Codec(_encode, _decode)
 
 
 @contextlib.contextmanager
-def patched_langchain(
-    recorder: Recorder, *, local_tools: Iterable[str] = ()
-) -> Iterator[Recorder]:
+def patched_langchain(recorder: Recorder, *, local_tools: Iterable[str] = ()) -> Iterator[Recorder]:
     """Route every LangChain chat-model call through `recorder`, on ONE tape.
 
     Patches `BaseChatModel` itself, so a model constructed INSIDE the code under test is covered

@@ -17,6 +17,7 @@ and non-deterministic on every replay". `write_file` is neither. The distinction
 
 Both still take an ordinal, so one sequence keeps model and tool in real order either way.
 """
+
 from __future__ import annotations
 
 from llmtivo.recorder import Mode, Recorder
@@ -43,7 +44,7 @@ def test_a_local_tool_PERFORMS_on_replay_instead_of_being_served(tmp_path):
     assert ran == [1]
 
     replay = _rec(tmp_path, Mode.REPLAY)
-    replay.local_tools = {"write_file"}          # the policy under test
+    replay.local_tools = {"write_file"}  # the policy under test
     out = replay.call({"tool": "write_file", "args": {"p": "x"}}, perform)
     assert ran == [1, 1], "the local tool was served from tape; its side effect never happened"
     assert out == "did the work"
@@ -58,8 +59,12 @@ def test_a_NETWORK_tool_is_still_served_from_tape(tmp_path):
 
     replay = _rec(tmp_path, Mode.REPLAY)
     replay.local_tools = {"write_file"}
-    out = replay.call({"tool": "web_search", "args": {"q": "x"}}, lambda: (ran.append(1), "live")[1])
-    assert ran == [1], "a network tool was re-executed on replay — that is billed and non-deterministic"
+    out = replay.call(
+        {"tool": "web_search", "args": {"q": "x"}}, lambda: (ran.append(1), "live")[1]
+    )
+    assert ran == [1], (
+        "a network tool was re-executed on replay — that is billed and non-deterministic"
+    )
     assert out == "results"
 
 
@@ -72,5 +77,7 @@ def test_a_model_call_is_never_performed_on_replay(tmp_path):
 
     replay = _rec(tmp_path, Mode.REPLAY)
     replay.local_tools = {"write_file"}
-    assert replay.call({"model": "m", "messages": []}, lambda: (ran.append(1), "live")[1]) == "answer"
+    assert (
+        replay.call({"model": "m", "messages": []}, lambda: (ran.append(1), "live")[1]) == "answer"
+    )
     assert ran == [1]
